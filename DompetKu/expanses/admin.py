@@ -9,9 +9,9 @@ admin.site.index_title = "Kelola Pengeluaran Harian"
 
 @admin.register(Expense)
 class ExpenseAdmin(admin.ModelAdmin):
-    list_display = ("title", "amount_rupiah", "category", "date")
-    list_filter = ("category", "date")
-    search_fields = ("title", "note")
+    list_display = ("title", "amount_rupiah", "category", "date", "user")
+    list_filter = ("user", "category", "date")
+    search_fields = ("title", "note", "user__username")
     date_hierarchy = "date"
     ordering = ("-date", "-id")
     list_per_page = 25
@@ -23,9 +23,9 @@ class ExpenseAdmin(admin.ModelAdmin):
 
 @admin.register(Income)
 class IncomeAdmin(admin.ModelAdmin):
-    list_display = ("title", "amount_rupiah", "kind", "date")
-    list_filter = ("kind", "date")
-    search_fields = ("title", "note")
+    list_display = ("title", "amount_rupiah", "kind", "date", "user")
+    list_filter = ("user", "kind", "date")
+    search_fields = ("title", "note", "user__username")
     date_hierarchy = "date"
     ordering = ("-date", "-id")
     list_per_page = 25

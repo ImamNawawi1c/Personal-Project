@@ -1,5 +1,5 @@
 /* ==========================================================================
-   DompetKu — Interactive Dashboard Controller
+   DompetKu — Interactive Dashboard Controller (Unslop)
    ========================================================================== */
 
 (function () {
@@ -31,14 +31,14 @@
     const chartDataEl = document.getElementById("dompetku-chart-data");
     const chartData = chartDataEl ? JSON.parse(chartDataEl.textContent) : null;
 
-    // ---------- Count-Up Animation on KPI Numbers ----------
+    // ---------- Subtle Number Tween on Load ----------
     function animateCountUps() {
         const els = document.querySelectorAll("[data-countup]");
         els.forEach((el) => {
             const target = parseInt(el.dataset.countup, 10);
             if (!target || target === 0) return;
 
-            const duration = 650;
+            const duration = 420;
             const start = performance.now();
             function tick(now) {
                 const progress = Math.min((now - start) / duration, 1);
@@ -54,43 +54,49 @@
         });
     }
 
-    // ---------- Animate Category & Wallet Progress Bars ----------
+    // ---------- Transform-Only Progress Bars (scaleX) ----------
     function animateProgressBars() {
         requestAnimationFrame(() => {
-            document.querySelectorAll(".cat-progress-fill, .wallet-progress-fill").forEach((bar) => {
-                const pct = parseFloat(bar.dataset.width || "0");
-                bar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+            document.querySelectorAll(".meter-fill, .cat-bar-fill").forEach((bar) => {
+                const pct = parseFloat(bar.dataset.pct || "0");
+                const ratio = Math.max(0, Math.min(100, pct)) / 100;
+                bar.style.transform = `scaleX(${ratio})`;
             });
         });
     }
 
     // ---------- Theme Switcher ----------
     let trendChart = null;
-    let categoryChart = null;
     let currentTrendRange = "7d";
-    let currentChartType = "bar";
+    let currentChartType = "line";
 
     const themeToggle = document.getElementById("themeToggle");
+    const metaThemeColor = document.getElementById("metaThemeColor");
     if (themeToggle) {
         themeToggle.addEventListener("click", () => {
             const next = isDarkTheme() ? "light" : "dark";
             document.documentElement.setAttribute("data-theme", next);
             localStorage.setItem("dompetku_theme", next);
-            rebuildCharts();
+            if (metaThemeColor) {
+                metaThemeColor.setAttribute("content", next === "dark" ? "#11141c" : "#ffffff");
+            }
+            renderTrendChart();
         });
     }
 
-    // ---------- Charts (Chart.js) ----------
-    function getChartColors() {
+    // ---------- Main Chart (Single Cobalt Accent, Mono Labels) ----------
+    function getChartPalette() {
         const dark = isDarkTheme();
         return {
-            grid: dark ? "rgba(148, 163, 184, 0.14)" : "rgba(37, 99, 235, 0.09)",
-            tick: dark ? "#94a3b8" : "#64748b",
-            tooltipBg: dark ? "#0b1528" : "#0f172a",
-            barStart: dark ? "#38bdf8" : "#2563eb",
-            barEnd: dark ? "#2563eb" : "#0ea5e9",
-            lineColor: dark ? "#38bdf8" : "#2563eb",
-            donutEmpty: dark ? "#1e355e" : "#e2ecfc",
+            grid: dark ? "rgba(238, 240, 245, 0.08)" : "rgba(17, 24, 39, 0.07)",
+            tick: dark ? "#7a8296" : "#6b7487",
+            tooltipBg: dark ? "#1a1e28" : "#111827",
+            tooltipBorder: dark ? "rgba(238, 240, 245, 0.14)" : "rgba(17, 24, 39, 0.12)",
+            accent: dark ? "#3b82f6" : "#1d4ed8",
+            accentMuted: dark ? "rgba(59, 130, 246, 0.34)" : "rgba(29, 78, 216, 0.24)",
+            areaTop: dark ? "rgba(59, 130, 246, 0.22)" : "rgba(29, 78, 216, 0.14)",
+            areaBottom: dark ? "rgba(59, 130, 246, 0.0)" : "rgba(29, 78, 216, 0.0)",
+            pointBorder: dark ? "#11141c" : "#ffffff",
         };
     }
 
@@ -99,14 +105,14 @@
         if (!canvas || !chartData || typeof Chart === "undefined") return;
 
         const ctx = canvas.getContext("2d");
-        const colors = getChartColors();
+        const palette = getChartPalette();
         const dataset = currentTrendRange === "7d" ? chartData.trend7d : chartData.trendPeriod;
 
         const subtitleEl = document.getElementById("trendSubtitle");
         if (subtitleEl) {
             subtitleEl.textContent =
                 currentTrendRange === "7d"
-                    ? "Aktivitas pengeluaran 7 hari terakhir"
+                    ? "Pergerakan pengeluaran 7 hari terakhir"
                     : `Ringkasan ${chartData.trendPeriod.title.toLowerCase()}`;
         }
 
@@ -114,13 +120,18 @@
             trendChart.destroy();
         }
 
-        const gradient = ctx.createLinearGradient(0, 0, 0, 290);
-        if (currentChartType === "line") {
-            gradient.addColorStop(0, "rgba(37, 99, 235, 0.35)");
-            gradient.addColorStop(1, "rgba(14, 165, 233, 0.01)");
+        const isLine = currentChartType === "line";
+        let bgFill;
+        if (isLine) {
+            const grad = ctx.createLinearGradient(0, 0, 0, 280);
+            grad.addColorStop(0, palette.areaTop);
+            grad.addColorStop(1, palette.areaBottom);
+            bgFill = grad;
         } else {
-            gradient.addColorStop(0, colors.barStart);
-            gradient.addColorStop(1, colors.barEnd);
+            const maxVal = Math.max(...dataset.values, 0);
+            bgFill = dataset.values.map((v) =>
+                v > 0 && v === maxVal ? palette.accent : palette.accentMuted
+            );
         }
 
         trendChart = new Chart(ctx, {
@@ -131,19 +142,19 @@
                     {
                         label: "Pengeluaran",
                         data: dataset.values,
-                        backgroundColor: gradient,
-                        borderColor: colors.lineColor,
-                        borderWidth: currentChartType === "line" ? 2.6 : 0,
-                        borderRadius: currentChartType === "bar" ? 8 : 0,
+                        backgroundColor: bgFill,
+                        borderColor: palette.accent,
+                        borderWidth: isLine ? 2 : 0,
+                        borderRadius: isLine ? 0 : 4,
                         borderSkipped: false,
-                        fill: currentChartType === "line",
-                        tension: 0.36,
-                        pointRadius: currentChartType === "line" ? 4 : 0,
-                        pointHoverRadius: 6,
-                        pointBackgroundColor: colors.lineColor,
-                        pointBorderColor: "#fff",
+                        fill: isLine,
+                        tension: 0.3,
+                        pointRadius: isLine ? 3 : 0,
+                        pointHoverRadius: 5,
+                        pointBackgroundColor: palette.accent,
+                        pointBorderColor: palette.pointBorder,
                         pointBorderWidth: 2,
-                        maxBarThickness: 38,
+                        maxBarThickness: 28,
                     },
                 ],
             },
@@ -154,11 +165,13 @@
                 plugins: {
                     legend: { display: false },
                     tooltip: {
-                        backgroundColor: colors.tooltipBg,
-                        titleFont: { family: "Plus Jakarta Sans", weight: "700", size: 12 },
-                        bodyFont: { family: "Plus Jakarta Sans", weight: "600", size: 13 },
-                        padding: 12,
-                        cornerRadius: 10,
+                        backgroundColor: palette.tooltipBg,
+                        borderColor: palette.tooltipBorder,
+                        borderWidth: 1,
+                        titleFont: { family: "IBM Plex Sans", weight: "500", size: 12 },
+                        bodyFont: { family: "IBM Plex Mono", weight: "500", size: 13 },
+                        padding: 10,
+                        cornerRadius: 8,
                         displayColors: false,
                         callbacks: {
                             label: (context) => formatRupiah(context.parsed.y),
@@ -168,21 +181,23 @@
                 scales: {
                     x: {
                         grid: { display: false },
+                        border: { display: false },
                         ticks: {
-                            color: colors.tick,
-                            font: { family: "Plus Jakarta Sans", size: 11, weight: "600" },
+                            color: palette.tick,
+                            font: { family: "IBM Plex Mono", size: 11, weight: "400" },
                             maxRotation: 0,
                             autoSkip: true,
-                            maxTicksLimit: 8,
+                            maxTicksLimit: 7,
                         },
                     },
                     y: {
                         beginAtZero: true,
                         border: { display: false },
-                        grid: { color: colors.grid },
+                        grid: { color: palette.grid },
                         ticks: {
-                            color: colors.tick,
-                            font: { family: "Plus Jakarta Sans", size: 11, weight: "600" },
+                            color: palette.tick,
+                            font: { family: "IBM Plex Mono", size: 11, weight: "400" },
+                            maxTicksLimit: 5,
                             callback: (val) => {
                                 if (val >= 1000000) return "Rp " + (val / 1000000).toFixed(1) + "jt";
                                 if (val >= 1000) return "Rp " + Math.round(val / 1000) + "rb";
@@ -195,68 +210,6 @@
         });
     }
 
-    function renderCategoryChart() {
-        const canvas = document.getElementById("categoryChart");
-        if (!canvas || !chartData || typeof Chart === "undefined") return;
-
-        const colors = getChartColors();
-        const nonZero = chartData.categories.filter((c) => c.total > 0);
-        const hasData = nonZero.length > 0;
-
-        if (categoryChart) {
-            categoryChart.destroy();
-        }
-
-        categoryChart = new Chart(canvas.getContext("2d"), {
-            type: "doughnut",
-            data: {
-                labels: hasData ? nonZero.map((c) => c.label) : ["Belum ada data"],
-                datasets: [
-                    {
-                        data: hasData ? nonZero.map((c) => c.total) : [1],
-                        backgroundColor: hasData ? nonZero.map((c) => c.color) : [colors.donutEmpty],
-                        borderWidth: 0,
-                        hoverOffset: hasData ? 8 : 0,
-                    },
-                ],
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                cutout: "72%",
-                onClick: (_evt, elements) => {
-                    if (!hasData || !elements.length) return;
-                    const idx = elements[0].index;
-                    const clickedCat = nonZero[idx];
-                    if (clickedCat) {
-                        toggleCategoryFilter(clickedCat.code);
-                    }
-                },
-                plugins: {
-                    legend: { display: false },
-                    tooltip: {
-                        enabled: hasData,
-                        backgroundColor: colors.tooltipBg,
-                        padding: 10,
-                        cornerRadius: 10,
-                        callbacks: {
-                            label: (context) => {
-                                const item = nonZero[context.dataIndex];
-                                return ` ${formatRupiah(item.total)} (${item.percentage}%)`;
-                            },
-                        },
-                    },
-                },
-            },
-        });
-    }
-
-    function rebuildCharts() {
-        renderTrendChart();
-        renderCategoryChart();
-    }
-
-    // Trend toggle buttons
     document.querySelectorAll("[data-trend-range]").forEach((btn) => {
         btn.addEventListener("click", () => {
             document.querySelectorAll("[data-trend-range]").forEach((b) => b.classList.remove("active"));
@@ -283,41 +236,25 @@
     const expenseListEl = document.getElementById("expenseList");
     const searchInput = document.getElementById("searchInput");
     const sortSelect = document.getElementById("sortSelect");
-    const filterPills = document.querySelectorAll(".filter-pill");
-    const catBarItems = document.querySelectorAll(".cat-bar-item");
+    const filterTabs = document.querySelectorAll("#filterPills .filter-tab");
+    const catRows = document.querySelectorAll(".cat-row");
     const resetCatFilterBtn = document.getElementById("resetCatFilterBtn");
     const clearAllFiltersBtn = document.getElementById("clearAllFiltersBtn");
     const filterEmptyState = document.getElementById("filterEmptyState");
     const visibleCountEl = document.getElementById("visibleCount");
     const visibleTotalEl = document.getElementById("visibleTotal");
-    const donutCenterLabel = document.getElementById("donutCenterLabel");
-    const donutCenterValue = document.getElementById("donutCenterValue");
-    const defaultDonutTotal = donutCenterValue ? donutCenterValue.textContent : "Rp 0";
 
     function syncCategoryUI() {
-        filterPills.forEach((pill) => {
-            pill.classList.toggle("active", pill.dataset.category === activeCategory);
+        filterTabs.forEach((tab) => {
+            tab.classList.toggle("active", tab.dataset.category === activeCategory);
         });
 
-        let selectedBar = null;
-        catBarItems.forEach((item) => {
-            const isActive = item.dataset.catCode === activeCategory;
-            item.classList.toggle("active", isActive);
-            if (isActive) selectedBar = item;
+        catRows.forEach((row) => {
+            row.classList.toggle("active", row.dataset.catCode === activeCategory);
         });
 
         if (resetCatFilterBtn) {
             resetCatFilterBtn.classList.toggle("hidden", activeCategory === "all");
-        }
-
-        if (donutCenterLabel && donutCenterValue) {
-            if (selectedBar) {
-                donutCenterLabel.textContent = selectedBar.dataset.catLabel;
-                donutCenterValue.textContent = selectedBar.dataset.catTotal;
-            } else {
-                donutCenterLabel.textContent = "Total";
-                donutCenterValue.textContent = defaultDonutTotal;
-            }
         }
     }
 
@@ -325,10 +262,9 @@
         syncCategoryUI();
         if (!expenseListEl) return;
 
-        const rows = Array.from(expenseListEl.querySelectorAll(".expense-row"));
+        const rows = Array.from(expenseListEl.querySelectorAll(".ledger-row"));
         const q = searchQuery.trim().toLowerCase();
 
-        // Sort DOM nodes
         rows.sort((a, b) => {
             const amountA = parseInt(a.dataset.amount, 10) || 0;
             const amountB = parseInt(b.dataset.amount, 10) || 0;
@@ -370,16 +306,16 @@
         applyFiltersAndSort();
     }
 
-    filterPills.forEach((pill) => {
-        pill.addEventListener("click", () => {
-            activeCategory = pill.dataset.category;
+    filterTabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+            activeCategory = tab.dataset.category;
             applyFiltersAndSort();
         });
     });
 
-    catBarItems.forEach((item) => {
-        item.addEventListener("click", () => {
-            toggleCategoryFilter(item.dataset.catCode);
+    catRows.forEach((row) => {
+        row.addEventListener("click", () => {
+            toggleCategoryFilter(row.dataset.catCode);
         });
     });
 
@@ -486,7 +422,7 @@
         });
     });
 
-    // Wallet History Filter (Semua / Uang Masuk / Pengeluaran)
+    // Wallet History Filter (Semua / Uang masuk / Pengeluaran)
     const historyFilterBtns = document.querySelectorAll("[data-history-filter]");
     const walletHistoryList = document.getElementById("walletHistoryList");
     const walletHistoryEmpty = document.getElementById("walletHistoryEmpty");
@@ -496,7 +432,7 @@
             historyFilterBtns.forEach((b) => b.classList.toggle("active", b === btn));
             if (!walletHistoryList) return;
             let visibleCount = 0;
-            walletHistoryList.querySelectorAll(".income-history-row").forEach((row) => {
+            walletHistoryList.querySelectorAll(".mutasi-row").forEach((row) => {
                 const match = filter === "all" || row.dataset.historyType === filter;
                 row.classList.toggle("hidden", !match);
                 if (match) visibleCount += 1;
@@ -510,9 +446,9 @@
     function openCreateModal() {
         if (!expenseForm) return;
         expenseForm.action = expenseForm.dataset.createUrl;
-        modalTitle.textContent = "Catat Pengeluaran";
-        modalSub.textContent = "Isi detail pengeluaran harianmu di bawah ini.";
-        submitBtn.textContent = "Simpan Pengeluaran";
+        modalTitle.textContent = "Catat pengeluaran";
+        modalSub.textContent = "Detail transaksi harian";
+        submitBtn.textContent = "Simpan pengeluaran";
 
         titleInput.value = "";
         amountInput.value = "";
@@ -529,9 +465,9 @@
     function openEditModal(row, updateUrl) {
         if (!expenseForm || !row) return;
         expenseForm.action = updateUrl;
-        modalTitle.textContent = "Edit Pengeluaran";
-        modalSub.textContent = "Perbarui informasi catatan pengeluaran ini.";
-        submitBtn.textContent = "Simpan Perubahan";
+        modalTitle.textContent = "Edit pengeluaran";
+        modalSub.textContent = "Perbarui detail transaksi ini";
+        submitBtn.textContent = "Simpan perubahan";
 
         titleInput.value = row.dataset.title || "";
         amountInput.value = formatDigitsOnly(row.dataset.amount || "");
@@ -545,21 +481,18 @@
         setTimeout(() => titleInput.focus(), 80);
     }
 
-    // Bind open create triggers
     ["openAddBtn", "quickAddTodayBtn", "emptyAddBtn", "fabAddBtn"].forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.addEventListener("click", openCreateModal);
     });
 
-    // Bind edit buttons
     document.querySelectorAll(".edit-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-            const row = btn.closest(".expense-row");
+            const row = btn.closest(".ledger-row");
             openEditModal(row, btn.dataset.updateUrl);
         });
     });
 
-    // Bind delete buttons (hanya yang memakai modal konfirmasi)
     document.querySelectorAll(".delete-btn[data-delete-url]").forEach((btn) => {
         btn.addEventListener("click", () => {
             if (!deleteForm) return;
@@ -578,7 +511,6 @@
         });
     });
 
-    // Close modal triggers
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
         btn.addEventListener("click", closeAllModals);
     });
@@ -590,7 +522,7 @@
         });
     });
 
-    // ---------- Interactive Form Helpers (Rupiah & Quick Chips) ----------
+    // ---------- Interactive Form Helpers ----------
     [amountInput, incomeAmountInput, targetBalanceInput].forEach((inp) => {
         if (!inp) return;
         inp.addEventListener("input", () => {
@@ -685,23 +617,71 @@
         const closeBtn = toast.querySelector(".toast-close");
         const dismiss = () => {
             toast.classList.add("toast-out");
-            setTimeout(() => toast.remove(), 260);
+            setTimeout(() => toast.remove(), 220);
         };
         if (closeBtn) closeBtn.addEventListener("click", dismiss);
-        setTimeout(dismiss, 4600);
+        setTimeout(dismiss, 4200);
     });
+
+    // ---------- PWA Service Worker, Install Prompt & App Shortcuts ----------
+    let deferredInstallPrompt = null;
+    const pwaInstallBtn = document.getElementById("pwaInstallBtn");
+
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker.register("/sw.js").catch(() => {
+                // Service worker butuh HTTPS atau localhost; diabaikan saat diakses lewat HTTP LAN
+            });
+        });
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (pwaInstallBtn) pwaInstallBtn.classList.remove("hidden");
+    });
+
+    if (pwaInstallBtn) {
+        pwaInstallBtn.addEventListener("click", async () => {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+            deferredInstallPrompt = null;
+            pwaInstallBtn.classList.add("hidden");
+        });
+    }
+
+    window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        if (pwaInstallBtn) pwaInstallBtn.classList.add("hidden");
+    });
+
+    function handleShortcutAction() {
+        const params = new URLSearchParams(window.location.search);
+        const action = params.get("action");
+        if (!action) return;
+        if (action === "add") {
+            openCreateModal();
+        } else if (action === "wallet") {
+            openWalletModal("add");
+        }
+        params.delete("action");
+        const cleanQuery = params.toString();
+        const nextUrl = window.location.pathname + (cleanQuery ? `?${cleanQuery}` : "");
+        window.history.replaceState({}, "", nextUrl);
+    }
 
     // ---------- Boot ----------
     window.addEventListener("DOMContentLoaded", () => {
         animateCountUps();
         animateProgressBars();
-        rebuildCharts();
+        renderTrendChart();
+        handleShortcutAction();
     });
 
-    // Fallback if Chart.js finishes loading slightly after DOMContentLoaded
     window.addEventListener("load", () => {
-        if (!trendChart || !categoryChart) {
-            rebuildCharts();
+        if (!trendChart) {
+            renderTrendChart();
         }
     });
 })();

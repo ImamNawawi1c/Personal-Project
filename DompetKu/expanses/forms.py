@@ -1,8 +1,12 @@
 import re
 from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.utils import timezone
 
 from .models import Expense, Income
+
+User = get_user_model()
 
 
 class RupiahIntegerField(forms.IntegerField):
@@ -120,4 +124,86 @@ class BalanceAdjustForm(forms.Form):
         },
     )
     note = forms.CharField(required=False, max_length=250)
+
+
+class LoginForm(AuthenticationForm):
+    username = forms.CharField(
+        label="Username",
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "Masukkan username",
+                "autocomplete": "username",
+                "autofocus": True,
+            }
+        ),
+    )
+    password = forms.CharField(
+        label="Password",
+        strip=False,
+        widget=forms.PasswordInput(
+            attrs={
+                "placeholder": "Masukkan password",
+                "autocomplete": "current-password",
+            }
+        ),
+    )
+
+    error_messages = {
+        "invalid_login": "Username atau password tidak cocok.",
+        "inactive": "Akun ini sedang tidak aktif.",
+    }
+
+
+class RegisterForm(UserCreationForm):
+    first_name = forms.CharField(
+        label="Nama panggilan",
+        required=False,
+        max_length=80,
+        widget=forms.TextInput(
+            attrs={
+                "placeholder": "Contoh: Imam",
+                "autocomplete": "given-name",
+            }
+        ),
+    )
+    email = forms.EmailField(
+        label="Email",
+        required=False,
+        widget=forms.EmailInput(
+            attrs={
+                "placeholder": "nama@email.com (opsional)",
+                "autocomplete": "email",
+            }
+        ),
+    )
+
+    class Meta:
+        model = User
+        fields = ("username", "first_name", "email", "password1", "password2")
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["username"].label = "Username"
+        self.fields["username"].widget.attrs.update(
+            {
+                "placeholder": "Huruf kecil, angka, tanpa spasi",
+                "autocomplete": "username",
+                "autofocus": True,
+            }
+        )
+        self.fields["password1"].label = "Password"
+        self.fields["password1"].widget.attrs.update(
+            {
+                "placeholder": "Minimal 8 karakter",
+                "autocomplete": "new-password",
+            }
+        )
+        self.fields["password2"].label = "Ulangi password"
+        self.fields["password2"].widget.attrs.update(
+            {
+                "placeholder": "Ketik ulang password",
+                "autocomplete": "new-password",
+            }
+        )
+
 

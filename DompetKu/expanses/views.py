@@ -3,13 +3,18 @@ from datetime import date, timedelta
 from urllib.parse import urlencode
 
 from django.contrib import messages
+from django.contrib.auth import login, logout
+from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Sum
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_GET, require_POST
 
-from .forms import BalanceAdjustForm, ExpenseForm, IncomeForm
+from .forms import BalanceAdjustForm, ExpenseForm, IncomeForm, LoginForm, RegisterForm
 from .models import Expense, Income
 from .utils import format_rupiah
 
@@ -104,7 +109,77 @@ def _dashboard_redirect(period: str):
     return redirect(base_url)
 
 
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect("expanses:dashboard")
+
+    next_url = request.POST.get("next") or request.GET.get("next") or ""
+    login_form = LoginForm(request, data=request.POST or None)
+
+    if request.method == "POST" and login_form.is_valid():
+        user = login_form.get_user()
+        login(request, user)
+        if not request.POST.get("remember_me"):
+            request.session.set_expiry(0)
+        display_name = user.first_name or user.username
+        messages.success(request, f"Masuk sebagai {display_name}.")
+        if next_url and url_has_allowed_host_and_scheme(
+            url=next_url,
+            allowed_hosts={request.get_host()},
+            require_https=request.is_secure(),
+        ):
+            return redirect(next_url)
+        return redirect("expanses:dashboard")
+
+    return render(
+        request,
+        "expanses/auth_deck.html",
+        {
+            "initial_mode": "signin",
+            "login_form": login_form,
+            "register_form": RegisterForm(),
+            "next": next_url,
+        },
+    )
+
+
+def register_view(request):
+    if request.user.is_authenticated:
+        return redirect("expanses:dashboard")
+
+    register_form = RegisterForm(request.POST or None)
+    if request.method == "POST" and register_form.is_valid():
+        user = register_form.save()
+        login(request, user)
+        display_name = user.first_name or user.username
+        messages.success(request, f"Akun {display_name} berhasil dibuat.")
+        return redirect("expanses:dashboard")
+
+    return render(
+        request,
+        "expanses/auth_deck.html",
+        {
+            "initial_mode": "signup",
+            "login_form": LoginForm(request),
+            "register_form": register_form,
+            "next": "",
+        },
+    )
+
+
+@require_POST
+def logout_view(request):
+    logout(request)
+    messages.info(request, "Kamu sudah keluar dari DompetKu.")
+    return redirect("expanses:login")
+
+
+@login_required
 def dashboard(request):
+    user = request.user
+    user_expenses = Expense.objects.filter(user=user)
+    user_incomes = Income.objects.filter(user=user)
+
     today = timezone.localdate()
     yesterday = today - timedelta(days=1)
     period_param = request.GET.get("period", "")
@@ -112,10 +187,10 @@ def dashboard(request):
     is_all_time = period_key == "all"
     current_month_key = f"{today.year:04d}-{today.month:02d}"
 
-    # Ringkasan Saldo / Uang Saya Sekarang (kumulatif: Total Uang Masuk - Total Pengeluaran)
-    total_income_all = Income.objects.aggregate(total=Sum("amount"))["total"] or 0
-    total_expense_all = Expense.objects.aggregate(total=Sum("amount"))["total"] or 0
-    has_wallet_entries = Income.objects.exists()
+    # Ringkasan Saldo / Uang Saya Sekarang (kumulatif per user)
+    total_income_all = user_incomes.aggregate(total=Sum("amount"))["total"] or 0
+    total_expense_all = user_expenses.aggregate(total=Sum("amount"))["total"] or 0
+    has_wallet_entries = user_incomes.exists()
     current_balance = total_income_all - total_expense_all
 
     if total_income_all > 0:
@@ -127,24 +202,24 @@ def dashboard(request):
 
     if not has_wallet_entries and current_balance <= 0:
         balance_status = "unset"
-        balance_status_label = "Belum Diatur"
+        balance_status_label = "Belum diatur"
     elif current_balance < 0:
         balance_status = "negative"
-        balance_status_label = "Melebihi Saldo"
+        balance_status_label = "Melebihi saldo"
     elif current_balance == 0:
         balance_status = "empty"
-        balance_status_label = "Saldo Habis"
+        balance_status_label = "Saldo habis"
     elif balance_remaining_pct <= 25:
         balance_status = "low"
-        balance_status_label = "Saldo Menipis"
+        balance_status_label = "Saldo menipis"
     else:
         balance_status = "healthy"
-        balance_status_label = "Saldo Aman"
+        balance_status_label = "Saldo aman"
 
-    income_entries = list(Income.objects.all()[:30])
-    income_count = Income.objects.count()
-    total_expense_count = Expense.objects.count()
-    recent_expenses_all = list(Expense.objects.all()[:30])
+    income_entries = list(user_incomes[:30])
+    income_count = user_incomes.count()
+    total_expense_count = user_expenses.count()
+    recent_expenses_all = list(user_expenses[:30])
 
     wallet_history = []
     for inc in income_entries:
@@ -185,32 +260,36 @@ def dashboard(request):
     wallet_history_count = income_count + total_expense_count
 
     # Ringkasan Hari Ini (selalu real-time berdasarkan tanggal hari ini)
-    today_qs = Expense.objects.filter(date=today)
+    today_qs = user_expenses.filter(date=today)
     today_agg = today_qs.aggregate(total=Sum("amount"), count=Count("id"))
     today_total = today_agg["total"] or 0
     today_count = today_agg["count"] or 0
 
     # Query periode terpilih
     if is_all_time:
-        period_qs = Expense.objects.all()
-        period_label = "Semua Waktu"
+        period_qs = user_expenses
+        period_label = "Semua waktu"
+        period_title_primary = "Semua waktu"
+        period_title_secondary = ""
         prev_period_key = current_month_key
         next_period_key = current_month_key
         prev_month_total = None
         month_change_pct = None
     else:
-        period_qs = Expense.objects.filter(
+        period_qs = user_expenses.filter(
             date__year=selected_year,
             date__month=selected_month,
         )
         period_label = f"{BULAN_ID[selected_month]} {selected_year}"
+        period_title_primary = BULAN_ID[selected_month]
+        period_title_secondary = str(selected_year)
         prev_y, prev_m = _shift_month(selected_year, selected_month, -1)
         next_y, next_m = _shift_month(selected_year, selected_month, 1)
         prev_period_key = f"{prev_y:04d}-{prev_m:02d}"
         next_period_key = f"{next_y:04d}-{next_m:02d}"
 
         prev_month_total = (
-            Expense.objects.filter(date__year=prev_y, date__month=prev_m).aggregate(
+            user_expenses.filter(date__year=prev_y, date__month=prev_m).aggregate(
                 total=Sum("amount")
             )["total"]
             or 0
@@ -280,7 +359,7 @@ def dashboard(request):
     start_7d = today - timedelta(days=6)
     raw_7d = {
         row["date"]: row["total"]
-        for row in Expense.objects.filter(date__gte=start_7d, date__lte=today)
+        for row in user_expenses.filter(date__gte=start_7d, date__lte=today)
         .values("date")
         .annotate(total=Sum("amount"))
     }
@@ -308,7 +387,7 @@ def dashboard(request):
         for offset in range(5, -1, -1):
             y, m = _shift_month(today.year, today.month, -offset)
             m_total = (
-                Expense.objects.filter(date__year=y, date__month=m).aggregate(
+                user_expenses.filter(date__year=y, date__month=m).aggregate(
                     total=Sum("amount")
                 )["total"]
                 or 0
@@ -370,6 +449,8 @@ def dashboard(request):
         "today_display": f"{HARI_SHORT_ID[today.weekday()]}, {today.day} {BULAN_ID[today.month]} {today.year}",
         "period_key": period_key,
         "period_label": period_label,
+        "period_title_primary": period_title_primary,
+        "period_title_secondary": period_title_secondary,
         "is_all_time": is_all_time,
         "is_current_month": period_key == current_month_key,
         "current_month_key": current_month_key,
@@ -406,18 +487,19 @@ def dashboard(request):
     return render(request, "expanses/dashboard.html", context)
 
 
+@login_required
 @require_POST
 def expense_create(request):
     period = request.POST.get("period", "")
     form = ExpenseForm(request.POST)
     if form.is_valid():
-        expense = form.save()
+        expense = form.save(commit=False)
+        expense.user = request.user
+        expense.save()
         messages.success(
             request,
             f"Pengeluaran '{expense.title}' ({expense.amount_rupiah}) berhasil ditambahkan.",
         )
-        # Jika sedang di mode bulan tertentu dan user menambah transaksi di bulan tsb/lain,
-        # arahkan ke bulan transaksi tersebut kecuali sedang di mode 'all'.
         if period != "all":
             period = expense.date.strftime("%Y-%m")
     else:
@@ -426,10 +508,11 @@ def expense_create(request):
     return _dashboard_redirect(period)
 
 
+@login_required
 @require_POST
 def expense_update(request, pk: int):
     period = request.POST.get("period", "")
-    expense = get_object_or_404(Expense, pk=pk)
+    expense = get_object_or_404(Expense, pk=pk, user=request.user)
     form = ExpenseForm(request.POST, instance=expense)
     if form.is_valid():
         updated = form.save()
@@ -443,10 +526,11 @@ def expense_update(request, pk: int):
     return _dashboard_redirect(period)
 
 
+@login_required
 @require_POST
 def expense_delete(request, pk: int):
     period = request.POST.get("period", "")
-    expense = get_object_or_404(Expense, pk=pk)
+    expense = get_object_or_404(Expense, pk=pk, user=request.user)
     title = expense.title
     nominal = expense.amount_rupiah
     expense.delete()
@@ -454,12 +538,14 @@ def expense_delete(request, pk: int):
     return _dashboard_redirect(period)
 
 
+@login_required
 @require_POST
 def income_create(request):
     period = request.POST.get("period", "")
     form = IncomeForm(request.POST)
     if form.is_valid():
         income = form.save(commit=False)
+        income.user = request.user
         income.kind = Income.Kind.UANG_MASUK
         income.save()
         messages.success(
@@ -472,6 +558,7 @@ def income_create(request):
     return _dashboard_redirect(period)
 
 
+@login_required
 @require_POST
 def balance_adjust(request):
     period = request.POST.get("period", "")
@@ -479,20 +566,24 @@ def balance_adjust(request):
     if form.is_valid():
         target = form.cleaned_data["target_balance"]
         note = form.cleaned_data.get("note", "").strip()
-        total_income_all = Income.objects.aggregate(total=Sum("amount"))["total"] or 0
-        total_expense_all = Expense.objects.aggregate(total=Sum("amount"))["total"] or 0
+        user_incomes = Income.objects.filter(user=request.user)
+        user_expenses = Expense.objects.filter(user=request.user)
+        total_income_all = user_incomes.aggregate(total=Sum("amount"))["total"] or 0
+        total_expense_all = user_expenses.aggregate(total=Sum("amount"))["total"] or 0
         current_balance = total_income_all - total_expense_all
         diff = target - current_balance
 
-        if diff == 0 and Income.objects.exists():
+        if diff == 0 and user_incomes.exists():
             messages.info(request, f"Saldo kamu sudah berada di {format_rupiah(target)}.")
         else:
+            is_first = not user_incomes.exists()
             Income.objects.create(
-                title="Saldo Awal" if not Income.objects.exists() else "Penyesuaian Saldo",
+                user=request.user,
+                title="Saldo Awal" if is_first else "Penyesuaian Saldo",
                 amount=diff,
                 kind=(
                     Income.Kind.UANG_MASUK
-                    if not Income.objects.exists()
+                    if is_first
                     else Income.Kind.PENYESUAIAN
                 ),
                 date=timezone.localdate(),
@@ -508,13 +599,104 @@ def balance_adjust(request):
     return _dashboard_redirect(period)
 
 
+@login_required
 @require_POST
 def income_delete(request, pk: int):
     period = request.POST.get("period", "")
-    income = get_object_or_404(Income, pk=pk)
+    income = get_object_or_404(Income, pk=pk, user=request.user)
     title = income.title
     nominal = income.amount_rupiah
     income.delete()
     messages.info(request, f"Catatan '{title}' ({nominal}) telah dihapus dari riwayat saldo.")
     return _dashboard_redirect(period)
+
+
+@require_GET
+def pwa_manifest(request):
+    manifest = {
+        "id": "/",
+        "name": "DompetKu — Buku Kas Harian",
+        "short_name": "DompetKu",
+        "description": "Pencatat uang saku dan pengeluaran harian pribadi",
+        "lang": "id",
+        "start_url": "/",
+        "scope": "/",
+        "display": "standalone",
+        "orientation": "portrait-primary",
+        "background_color": "#f5f7fa",
+        "theme_color": "#1d4ed8",
+        "icons": [
+            {
+                "src": static("expanses/icons/icon-192.png"),
+                "sizes": "192x192",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": static("expanses/icons/icon-512.png"),
+                "sizes": "512x512",
+                "type": "image/png",
+                "purpose": "any maskable",
+            },
+            {
+                "src": static("expanses/icons/icon.svg"),
+                "sizes": "any",
+                "type": "image/svg+xml",
+            },
+        ],
+        "shortcuts": [
+            {
+                "name": "Catat pengeluaran",
+                "short_name": "Pengeluaran",
+                "description": "Langsung catat pengeluaran baru",
+                "url": "/?action=add",
+                "icons": [
+                    {
+                        "src": static("expanses/icons/icon-192.png"),
+                        "sizes": "192x192",
+                        "type": "image/png",
+                    }
+                ],
+            },
+            {
+                "name": "Tambah uang masuk",
+                "short_name": "Tambah uang",
+                "description": "Tambah uang saku atau atur saldo",
+                "url": "/?action=wallet",
+                "icons": [
+                    {
+                        "src": static("expanses/icons/icon-192.png"),
+                        "sizes": "192x192",
+                        "type": "image/png",
+                    }
+                ],
+            },
+        ],
+    }
+    return JsonResponse(manifest, content_type="application/manifest+json")
+
+
+@require_GET
+def pwa_service_worker(request):
+    response = render(
+        request,
+        "expanses/sw.js",
+        {
+            "static_css": static("expanses/css/style.css"),
+            "static_js": static("expanses/js/dashboard.js"),
+            "icon_192": static("expanses/icons/icon-192.png"),
+            "icon_512": static("expanses/icons/icon-512.png"),
+            "offline_url": reverse("expanses:pwa_offline"),
+        },
+        content_type="application/javascript",
+    )
+    response["Service-Worker-Allowed"] = "/"
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+@require_GET
+def pwa_offline(request):
+    return render(request, "expanses/offline.html")
+
 

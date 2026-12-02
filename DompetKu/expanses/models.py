@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
@@ -13,6 +14,15 @@ class Expense(models.Model):
         KULIAH = "kuliah", "Kuliah"
         HIBURAN = "hiburan", "Hiburan"
         LAINNYA = "lainnya", "Lainnya"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="expenses",
+        verbose_name="Pengguna",
+        null=True,
+        blank=True,
+    )
 
     title = models.CharField(
         "Nama pengeluaran",
@@ -55,6 +65,15 @@ class Income(models.Model):
     class Kind(models.TextChoices):
         UANG_MASUK = "uang_masuk", "Uang Masuk"
         PENYESUAIAN = "penyesuaian", "Penyesuaian Saldo"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="incomes",
+        verbose_name="Pengguna",
+        null=True,
+        blank=True,
+    )
 
     title = models.CharField(
         "Sumber / Keterangan",
