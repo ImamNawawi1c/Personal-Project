@@ -1,0 +1,703 @@
+{% extends "expanses/base.html" %}
+{% load static %}
+
+{% block title %}DompetKu — Dashboard Pengeluaran{% endblock %}
+
+{% block content %}
+<header class="topbar">
+    <div class="container topbar-inner">
+        <a href="{% url 'expanses:dashboard' %}" class="brand">
+            <span class="brand-logo" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+                    <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
+                </svg>
+            </span>
+            <span class="brand-copy">
+                <span class="brand-name">DompetKu</span>
+                <span class="brand-sub">{{ today_display }}</span>
+            </span>
+        </a>
+
+        <div class="topbar-actions">
+            <button type="button" class="icon-btn" id="themeToggle" title="Ganti tema terang/gelap" aria-label="Ganti tema">
+                <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                </svg>
+                <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+                </svg>
+            </button>
+
+            <a href="/admin/" class="icon-btn" title="Buka Django Admin" aria-label="Buka Django Admin">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                </svg>
+            </a>
+
+            <button type="button" class="btn btn-primary" id="openAddBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Catat Pengeluaran</span>
+                <kbd class="kbd-hint">N</kbd>
+            </button>
+        </div>
+    </div>
+</header>
+
+<main class="container main-content">
+    <!-- Period Bar -->
+    <section class="period-bar">
+        <div class="period-heading">
+            <h1>Ringkasan Pengeluaran</h1>
+            <p>Pantau arus kas harianmu dengan cepat, rapi, dan interaktif.</p>
+        </div>
+
+        <div class="period-controls">
+            {% if not is_all_time %}
+            <div class="month-stepper">
+                <a href="?period={{ prev_period_key }}" class="stepper-btn" title="Bulan sebelumnya" aria-label="Bulan sebelumnya">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                </a>
+                <span class="stepper-label">{{ period_label }}</span>
+                <a href="?period={{ next_period_key }}" class="stepper-btn" title="Bulan berikutnya" aria-label="Bulan berikutnya">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </a>
+            </div>
+            {% endif %}
+
+            <div class="period-tabs">
+                <a href="?period={{ current_month_key }}" class="period-pill {% if is_current_month %}active{% endif %}">Bulan Ini</a>
+                <a href="?period=all" class="period-pill {% if is_all_time %}active{% endif %}">Semua Waktu</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- Wallet Hero Box: Uang Saya Sekarang -->
+    <section class="wallet-hero wallet-status-{{ balance_status }}" aria-label="Saldo uang saya sekarang">
+        <div class="wallet-hero-glow wallet-glow-1" aria-hidden="true"></div>
+        <div class="wallet-hero-glow wallet-glow-2" aria-hidden="true"></div>
+
+        <div class="wallet-hero-main">
+            <div class="wallet-eyebrow">
+                <span class="wallet-label">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+                        <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
+                    </svg>
+                    Uang Saya Sekarang
+                </span>
+                <span class="wallet-status-pill status-{{ balance_status }}">{{ balance_status_label }}</span>
+            </div>
+
+            <div class="wallet-balance-val" data-countup="{{ current_balance }}">{{ current_balance_rupiah }}</div>
+
+            {% if has_wallet_entries %}
+            <div class="wallet-progress-wrap">
+                <div class="wallet-progress-track">
+                    <div class="wallet-progress-fill" data-width="{{ balance_remaining_pct }}" style="width: 0%;"></div>
+                </div>
+                <span class="wallet-progress-text">
+                    {% if current_balance < 0 %}
+                    Pengeluaran melebihi total uang masuk sebesar {{ current_balance_rupiah }}
+                    {% else %}
+                    Sisa <strong>{{ balance_remaining_pct }}%</strong> dari total uang masuk — otomatis berkurang tiap pengeluaran
+                    {% endif %}
+                </span>
+            </div>
+            {% else %}
+            <p class="wallet-unset-hint">
+                Belum ada uang masuk. Input uang sakumu dulu (misal <strong>Rp 250.000</strong>/minggu) supaya saldo otomatis berkurang saat kamu mencatat pengeluaran.
+            </p>
+            {% endif %}
+        </div>
+
+        <div class="wallet-hero-side">
+            <div class="wallet-mini-stats">
+                <div class="wallet-mini-card">
+                    <span class="wallet-mini-label">Total Uang Masuk</span>
+                    <strong class="wallet-mini-val">{{ total_income_all_rupiah }}</strong>
+                </div>
+                <div class="wallet-mini-card">
+                    <span class="wallet-mini-label">Total Pengeluaran</span>
+                    <strong class="wallet-mini-val">{{ total_expense_all_rupiah }}</strong>
+                </div>
+            </div>
+
+            <div class="wallet-actions">
+                <button type="button" class="btn-wallet-primary" data-open-wallet="add">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>{% if has_wallet_entries %}Tambah Uang{% else %}Input Uang Awal{% endif %}</span>
+                    <kbd class="kbd-wallet">U</kbd>
+                </button>
+                <button type="button" class="btn-wallet-glass" data-open-wallet="adjust">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                    <span>Atur Saldo</span>
+                </button>
+                <button type="button" class="btn-wallet-glass" data-open-wallet="history">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span>Riwayat ({{ wallet_history_count }})</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <!-- KPI Grid -->
+    <section class="kpi-grid" aria-label="Ringkasan statistik">
+        <!-- Card 1: Total Periode -->
+        <article class="kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Total {{ period_label }}</span>
+                <span class="kpi-icon-box royal">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                </span>
+            </div>
+            <div class="kpi-value" data-countup="{{ period_total }}">{{ period_total_rupiah }}</div>
+            <div class="kpi-footer kpi-footer-split">
+                <span class="kpi-meta">{{ period_count }} transaksi</span>
+                {% if not is_all_time and month_change_pct is not None %}
+                    {% if month_change_pct > 0 %}
+                    <span class="delta-badge delta-up">+{{ month_change_abs }}% vs lalu</span>
+                    {% elif month_change_pct < 0 %}
+                    <span class="delta-badge delta-down">-{{ month_change_abs }}% hemat</span>
+                    {% else %}
+                    <span class="delta-badge delta-flat">Stabil</span>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </article>
+
+        <!-- Card 2: Hari Ini -->
+        <article class="kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Pengeluaran Hari Ini</span>
+                <span class="kpi-icon-box blue">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                </span>
+            </div>
+            <div class="kpi-value" data-countup="{{ today_total }}">{{ today_total_rupiah }}</div>
+            <div class="kpi-footer kpi-footer-split">
+                <span class="kpi-meta">{{ today_count }} transaksi hari ini</span>
+                <button type="button" class="link-action" id="quickAddTodayBtn">+ Tambah</button>
+            </div>
+        </article>
+
+        <!-- Card 3: Rata-rata Harian -->
+        <article class="kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Rata-rata Harian</span>
+                <span class="kpi-icon-box cyan">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+                </span>
+            </div>
+            <div class="kpi-value" data-countup="{{ daily_avg }}">{{ daily_avg_rupiah }}</div>
+            <div class="kpi-footer">
+                <span class="kpi-meta">Estimasi belanja per hari ({{ period_label }})</span>
+            </div>
+        </article>
+
+        <!-- Card 4: Kategori Terbesar -->
+        <article class="kpi-card {% if top_category %}kpi-clickable{% endif %}" {% if top_category %}data-filter-category="{{ top_category.code }}" title="Klik untuk filter kategori {{ top_category.label }}"{% endif %}>
+            <div class="kpi-top">
+                <span class="kpi-label">Kategori Terbesar</span>
+                <span class="kpi-icon-box indigo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+                </span>
+            </div>
+            {% if top_category %}
+            <div class="kpi-value kpi-value-sm">{{ top_category.label }}</div>
+            <div class="kpi-footer kpi-footer-split">
+                <span class="kpi-meta">{{ top_category.total_rupiah }} ({{ top_category.percentage }}%)</span>
+                <span class="kpi-chip-hint">Klik filter &rarr;</span>
+            </div>
+            {% else %}
+            <div class="kpi-value kpi-value-sm muted">Belum ada data</div>
+            <div class="kpi-footer">
+                <span class="kpi-meta">Mulai catat pengeluaran pertamamu</span>
+            </div>
+            {% endif %}
+        </article>
+    </section>
+
+    <!-- Analytics Grid -->
+    <section class="analytics-grid">
+        <!-- Trend Chart Card -->
+        <article class="panel-card chart-panel">
+            <div class="panel-header">
+                <div>
+                    <h2 class="panel-title">Tren Pengeluaran</h2>
+                    <p class="panel-subtitle" id="trendSubtitle">Aktivitas pengeluaran 7 hari terakhir</p>
+                </div>
+                <div class="chart-controls">
+                    <div class="segmented" role="tablist" aria-label="Rentang grafik">
+                        <button type="button" class="seg-btn active" data-trend-range="7d">7 Hari</button>
+                        <button type="button" class="seg-btn" data-trend-range="period">
+                            {% if is_all_time %}6 Bulan{% else %}Bulan Ini{% endif %}
+                        </button>
+                    </div>
+                    <div class="segmented" role="tablist" aria-label="Jenis grafik">
+                        <button type="button" class="seg-btn active" data-chart-type="bar" title="Grafik Batang">Bar</button>
+                        <button type="button" class="seg-btn" data-chart-type="line" title="Grafik Garis">Area</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chart-canvas-wrap trend-wrap">
+                <canvas id="trendChart" aria-label="Grafik tren pengeluaran"></canvas>
+            </div>
+        </article>
+
+        <!-- Category Breakdown Card -->
+        <article class="panel-card category-panel">
+            <div class="panel-header">
+                <div>
+                    <h2 class="panel-title">Porsi per Kategori</h2>
+                    <p class="panel-subtitle">Klik kategori untuk memfilter daftar transaksi</p>
+                </div>
+                <button type="button" class="reset-filter-btn hidden" id="resetCatFilterBtn">Reset Filter</button>
+            </div>
+
+            <div class="donut-layout">
+                <div class="donut-wrap">
+                    <canvas id="categoryChart" aria-label="Grafik pengeluaran per kategori"></canvas>
+                    <div class="donut-center">
+                        <span class="donut-center-label" id="donutCenterLabel">Total</span>
+                        <strong class="donut-center-val" id="donutCenterValue">{{ period_total_rupiah }}</strong>
+                    </div>
+                </div>
+
+                <div class="category-bars" id="categoryBars">
+                    {% for cat in category_breakdown %}
+                    <button type="button"
+                            class="cat-bar-item"
+                            data-cat-code="{{ cat.code }}"
+                            data-cat-label="{{ cat.label }}"
+                            data-cat-total="{{ cat.total_rupiah }}">
+                        <div class="cat-bar-top">
+                            <span class="cat-name-wrap">
+                                <span class="cat-dot" style="background: {{ cat.color }};"></span>
+                                <span class="cat-name">{{ cat.label }}</span>
+                                <span class="cat-count">{{ cat.count }}x</span>
+                            </span>
+                            <span class="cat-amount-wrap">
+                                <strong>{{ cat.total_rupiah }}</strong>
+                                <span class="cat-pct">{{ cat.percentage }}%</span>
+                            </span>
+                        </div>
+                        <div class="cat-progress-track">
+                            <div class="cat-progress-fill"
+                                 data-width="{{ cat.percentage }}"
+                                 style="width: 0%; background: {{ cat.color }};"></div>
+                        </div>
+                    </button>
+                    {% endfor %}
+                </div>
+            </div>
+        </article>
+    </section>
+
+    <!-- Transactions Section -->
+    <section class="panel-card transactions-panel">
+        <div class="panel-header transactions-header">
+            <div>
+                <h2 class="panel-title">Riwayat Pengeluaran</h2>
+                <p class="panel-subtitle" id="listSummaryText">
+                    Menampilkan <strong id="visibleCount">{{ period_count }}</strong> transaksi &bull; Total <strong id="visibleTotal">{{ period_total_rupiah }}</strong>
+                </p>
+            </div>
+
+            <div class="toolbar">
+                <div class="search-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <input type="search" id="searchInput" placeholder="Cari pengeluaran atau catatan..." autocomplete="off">
+                    <kbd class="kbd-hint">/</kbd>
+                </div>
+
+                <select id="sortSelect" class="sort-select" aria-label="Urutkan transaksi">
+                    <option value="newest">Terbaru</option>
+                    <option value="oldest">Terlama</option>
+                    <option value="highest">Nominal Terbesar</option>
+                    <option value="lowest">Nominal Terkecil</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Category Filter Pills -->
+        <div class="filter-pills" id="filterPills" role="tablist" aria-label="Filter kategori">
+            <button type="button" class="filter-pill active" data-category="all">Semua</button>
+            {% for cat in category_choices %}
+            <button type="button" class="filter-pill" data-category="{{ cat.code }}">
+                <span class="pill-dot" style="background: {{ cat.color }};"></span>
+                {{ cat.label }}
+            </button>
+            {% endfor %}
+        </div>
+
+        {% if expenses %}
+        <div class="expense-list" id="expenseList">
+            {% for exp in expenses %}
+            <article class="expense-row"
+                     data-id="{{ exp.id }}"
+                     data-title="{{ exp.title }}"
+                     data-amount="{{ exp.amount }}"
+                     data-category="{{ exp.category }}"
+                     data-category-label="{{ exp.get_category_display }}"
+                     data-date="{{ exp.date_iso }}"
+                     data-note="{{ exp.note|default:'' }}"
+                     data-search="{{ exp.title|lower }} {{ exp.note|default:''|lower }} {{ exp.get_category_display|lower }}">
+                <div class="expense-left">
+                    <div class="expense-icon" style="color: {{ exp.cat_color }}; background: {{ exp.cat_soft }};">
+                        {% if exp.cat_icon == "utensils" %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+                        {% elif exp.cat_icon == "car" %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/></svg>
+                        {% elif exp.cat_icon == "book" %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+                        {% elif exp.cat_icon == "sparkles" %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+                        {% else %}
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+                        {% endif %}
+                    </div>
+
+                    <div class="expense-info">
+                        <div class="expense-title-line">
+                            <h3 class="expense-title">{{ exp.title }}</h3>
+                            {% if exp.is_today %}
+                            <span class="day-tag">Hari Ini</span>
+                            {% elif exp.is_yesterday %}
+                            <span class="day-tag muted">Kemarin</span>
+                            {% endif %}
+                        </div>
+                        <div class="expense-meta">
+                            <span class="cat-badge" style="color: {{ exp.cat_color }}; background: {{ exp.cat_soft }};">
+                                {{ exp.get_category_display }}
+                            </span>
+                            <span class="meta-dot">&bull;</span>
+                            <span>{{ exp.date_display }}</span>
+                            {% if exp.note %}
+                            <span class="meta-dot">&bull;</span>
+                            <span class="expense-note" title="{{ exp.note }}">{{ exp.note }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="expense-right">
+                    <span class="expense-amount">- {{ exp.amount_rupiah }}</span>
+                    <div class="row-actions">
+                        <button type="button"
+                                class="row-btn edit-btn"
+                                data-update-url="{% url 'expanses:expense_update' exp.id %}"
+                                title="Edit pengeluaran"
+                                aria-label="Edit {{ exp.title }}">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+                        </button>
+                        <button type="button"
+                                class="row-btn delete-btn"
+                                data-delete-url="{% url 'expanses:expense_delete' exp.id %}"
+                                data-title="{{ exp.title }}"
+                                data-amount="{{ exp.amount_rupiah }}"
+                                title="Hapus pengeluaran"
+                                aria-label="Hapus {{ exp.title }}">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+
+        <!-- Empty Search/Filter State -->
+        <div class="empty-state hidden" id="filterEmptyState">
+            <div class="empty-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </div>
+            <h3>Tidak ada transaksi yang cocok</h3>
+            <p>Coba ubah kata kunci pencarian atau pilih kategori lain.</p>
+            <button type="button" class="btn btn-secondary" id="clearAllFiltersBtn">Tampilkan Semua</button>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+                    <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
+                </svg>
+            </div>
+            <h3>Belum ada pengeluaran di {{ period_label }}</h3>
+            <p>Yuk catat pengeluaran pertamamu supaya ringkasan dan grafik langsung aktif.</p>
+            <button type="button" class="btn btn-primary" id="emptyAddBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Catat Pengeluaran Pertama</span>
+            </button>
+        </div>
+        {% endif %}
+    </section>
+</main>
+
+<!-- Floating Action Button (Mobile) -->
+<button type="button" class="fab" id="fabAddBtn" aria-label="Catat pengeluaran baru">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<!-- Modal: Tambah / Edit Pengeluaran -->
+<div class="modal-backdrop" id="expenseModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="expenseModalTitle">
+    <div class="modal-card">
+        <div class="modal-header">
+            <div>
+                <h2 id="expenseModalTitle">Catat Pengeluaran</h2>
+                <p id="expenseModalSub">Isi detail pengeluaran harianmu di bawah ini.</p>
+            </div>
+            <button type="button" class="modal-close" data-close-modal aria-label="Tutup">&times;</button>
+        </div>
+
+        <form method="post" action="{% url 'expanses:expense_create' %}" id="expenseForm"
+              data-create-url="{% url 'expanses:expense_create' %}"
+              data-today="{{ today_iso }}"
+              data-yesterday="{{ yesterday_iso }}">
+            {% csrf_token %}
+            <input type="hidden" name="period" value="{{ period_key }}">
+
+            <div class="form-group">
+                <label for="id_title">Nama Pengeluaran</label>
+                <input type="text" name="title" id="id_title" maxlength="150" required
+                       placeholder="Contoh: Makan siang, Kopi, Bensin motor" autocomplete="off">
+            </div>
+
+            <div class="form-group">
+                <label for="id_amount">Nominal</label>
+                <div class="rupiah-input-wrap">
+                    <span class="rupiah-prefix">Rp</span>
+                    <input type="text" name="amount" id="id_amount" inputmode="numeric" required
+                           placeholder="0" autocomplete="off">
+                </div>
+                <div class="quick-chips" aria-label="Tambah cepat nominal">
+                    <button type="button" class="chip-btn" data-add-amount="5000">+5rb</button>
+                    <button type="button" class="chip-btn" data-add-amount="10000">+10rb</button>
+                    <button type="button" class="chip-btn" data-add-amount="20000">+20rb</button>
+                    <button type="button" class="chip-btn" data-add-amount="50000">+50rb</button>
+                    <button type="button" class="chip-btn" data-add-amount="100000">+100rb</button>
+                    <button type="button" class="chip-btn chip-reset" data-reset-amount>Reset</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Kategori</label>
+                <div class="cat-picker" id="categoryPicker">
+                    {% for cat in category_choices %}
+                    <label class="cat-option">
+                        <input type="radio" name="category" value="{{ cat.code }}" {% if forloop.first %}checked{% endif %}>
+                        <span class="cat-option-box">
+                            <span class="cat-option-dot" style="background: {{ cat.color }};"></span>
+                            <span>{{ cat.label }}</span>
+                        </span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="form-group">
+                <div class="label-row">
+                    <label for="id_date">Tanggal Transaksi</label>
+                    <div class="date-quick-btns">
+                        <button type="button" class="mini-pill" data-set-date="{{ today_iso }}">Hari Ini</button>
+                        <button type="button" class="mini-pill" data-set-date="{{ yesterday_iso }}">Kemarin</button>
+                    </div>
+                </div>
+                <input type="date" name="date" id="id_date" value="{{ today_iso }}" required>
+            </div>
+
+            <div class="form-group">
+                <label for="id_note">Catatan <span class="opt-label">(opsional)</span></label>
+                <textarea name="note" id="id_note" rows="2" placeholder="Tambahkan detail singkat bila perlu..."></textarea>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal>Batal</button>
+                <button type="submit" class="btn btn-primary" id="expenseSubmitBtn">Simpan Pengeluaran</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Kelola Uang / Saldo -->
+<div class="modal-backdrop" id="walletModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="walletModalTitle">
+    <div class="modal-card">
+        <div class="modal-header">
+            <div>
+                <h2 id="walletModalTitle">Kelola Uang Saya</h2>
+                <p>Saldo saat ini: <strong>{{ current_balance_rupiah }}</strong></p>
+            </div>
+            <button type="button" class="modal-close" data-close-modal aria-label="Tutup">&times;</button>
+        </div>
+
+        <div class="modal-tabs" role="tablist">
+            <button type="button" class="modal-tab active" data-wallet-tab="add">Tambah Uang</button>
+            <button type="button" class="modal-tab" data-wallet-tab="adjust">Atur Saldo</button>
+            <button type="button" class="modal-tab" data-wallet-tab="history">Riwayat ({{ wallet_history_count }})</button>
+        </div>
+
+        <!-- Tab 1: Tambah Uang Masuk -->
+        <div class="wallet-tab-pane active" data-wallet-pane="add">
+            <form method="post" action="{% url 'expanses:income_create' %}" id="incomeForm">
+                {% csrf_token %}
+                <input type="hidden" name="period" value="{{ period_key }}">
+
+                <div class="form-group">
+                    <label for="id_income_title">Sumber / Keterangan</label>
+                    <input type="text" name="title" id="id_income_title" maxlength="150"
+                           value="Uang Saku Mingguan" required autocomplete="off"
+                           placeholder="Contoh: Uang Saku Mingguan, Transfer Orang Tua">
+                </div>
+
+                <div class="form-group">
+                    <label for="id_income_amount">Nominal Uang Masuk</label>
+                    <div class="rupiah-input-wrap">
+                        <span class="rupiah-prefix">Rp</span>
+                        <input type="text" name="amount" id="id_income_amount" inputmode="numeric" required
+                               placeholder="250.000" autocomplete="off">
+                    </div>
+                    <div class="quick-chips" aria-label="Pilih cepat uang masuk">
+                        <button type="button" class="chip-btn" data-set-target="id_income_amount" data-add-val="50000">+50rb</button>
+                        <button type="button" class="chip-btn" data-set-target="id_income_amount" data-add-val="100000">+100rb</button>
+                        <button type="button" class="chip-btn" data-set-target="id_income_amount" data-add-val="250000">+250rb</button>
+                        <button type="button" class="chip-btn" data-set-target="id_income_amount" data-add-val="500000">+500rb</button>
+                        <button type="button" class="chip-btn chip-reset" data-clear-target="id_income_amount">Reset</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <div class="label-row">
+                        <label for="id_income_date">Tanggal Diterima</label>
+                        <div class="date-quick-btns">
+                            <button type="button" class="mini-pill" data-date-target="id_income_date" data-date-val="{{ today_iso }}">Hari Ini</button>
+                            <button type="button" class="mini-pill" data-date-target="id_income_date" data-date-val="{{ yesterday_iso }}">Kemarin</button>
+                        </div>
+                    </div>
+                    <input type="date" name="date" id="id_income_date" value="{{ today_iso }}" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="id_income_note">Catatan <span class="opt-label">(opsional)</span></label>
+                    <textarea name="note" id="id_income_note" rows="2" placeholder="Misal: Jatah minggu ke-1..."></textarea>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-primary">Tambah ke Saldo</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Tab 2: Atur Saldo Langsung -->
+        <div class="wallet-tab-pane" data-wallet-pane="adjust">
+            <form method="post" action="{% url 'expanses:balance_adjust' %}" id="adjustBalanceForm">
+                {% csrf_token %}
+                <input type="hidden" name="period" value="{{ period_key }}">
+
+                <div class="info-callout">
+                    Masukkan jumlah uang yang benar-benar kamu pegang sekarang. Sistem akan menyesuaikan saldonya otomatis, lalu pengeluaran berikutnya akan memotong dari angka ini.
+                </div>
+
+                <div class="form-group">
+                    <label for="id_target_balance">Uang Saya Sekarang</label>
+                    <div class="rupiah-input-wrap">
+                        <span class="rupiah-prefix">Rp</span>
+                        <input type="text" name="target_balance" id="id_target_balance" inputmode="numeric" required
+                               placeholder="250.000" autocomplete="off">
+                    </div>
+                    <div class="quick-chips">
+                        <button type="button" class="chip-btn" data-set-exact="id_target_balance" data-val="100000">100rb</button>
+                        <button type="button" class="chip-btn" data-set-exact="id_target_balance" data-val="250000">250rb</button>
+                        <button type="button" class="chip-btn" data-set-exact="id_target_balance" data-val="500000">500rb</button>
+                        <button type="button" class="chip-btn" data-set-exact="id_target_balance" data-val="1000000">1jt</button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="id_adjust_note">Catatan <span class="opt-label">(opsional)</span></label>
+                    <input type="text" name="note" id="id_adjust_note" maxlength="250"
+                           placeholder="Misal: Hitung ulang isi dompet" autocomplete="off">
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-close-modal>Batal</button>
+                    <button type="submit" class="btn btn-primary">Simpan Saldo Sekarang</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Tab 3: Riwayat Mutasi (Uang Masuk & Pengeluaran) -->
+        <div class="wallet-tab-pane" data-wallet-pane="history">
+            {% if wallet_history %}
+            <div class="history-filter-bar" role="tablist" aria-label="Filter riwayat mutasi">
+                <button type="button" class="history-filter-pill active" data-history-filter="all">Semua</button>
+                <button type="button" class="history-filter-pill" data-history-filter="income">Uang Masuk</button>
+                <button type="button" class="history-filter-pill" data-history-filter="expense">Pengeluaran</button>
+            </div>
+
+            <div class="income-history-list" id="walletHistoryList">
+                {% for item in wallet_history %}
+                <div class="income-history-row" data-history-type="{{ item.entry_type }}">
+                    <div class="income-history-info">
+                        <div class="history-title-row">
+                            <span class="mutasi-badge {% if item.entry_type == 'income' %}in{% else %}out{% endif %}">
+                                {% if item.entry_type == 'income' %}Masuk{% else %}Keluar{% endif %}
+                            </span>
+                            <strong>{{ item.title }}</strong>
+                        </div>
+                        <span>{{ item.date_display }} &bull; {{ item.subtitle }}{% if item.note %} &bull; {{ item.note }}{% endif %}</span>
+                    </div>
+                    <div class="income-history-right">
+                        <span class="income-amt {% if item.is_positive %}pos{% else %}neg{% endif %}">
+                            {% if item.entry_type == 'expense' %}- {{ item.amount_rupiah }}{% elif item.is_positive %}+ {{ item.amount_rupiah }}{% else %}{{ item.amount_rupiah }}{% endif %}
+                        </span>
+                        <form method="post" action="{{ item.delete_url }}">
+                            {% csrf_token %}
+                            <input type="hidden" name="period" value="{{ period_key }}">
+                            <button type="submit" class="row-btn delete-btn" title="Hapus catatan ini" aria-label="Hapus {{ item.title }}">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            <div class="empty-state compact-empty hidden" id="walletHistoryEmpty">
+                <p>Tidak ada catatan pada filter ini.</p>
+            </div>
+            {% else %}
+            <div class="empty-state compact-empty">
+                <p>Belum ada riwayat uang masuk maupun pengeluaran. Mulai dari tab <strong>Tambah Uang</strong>.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Konfirmasi Hapus -->
+<div class="modal-backdrop" id="deleteModal" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+    <div class="modal-card modal-sm">
+        <div class="delete-icon-circle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+        </div>
+        <h2 id="deleteModalTitle" class="text-center">Hapus Pengeluaran?</h2>
+        <p class="delete-desc text-center" id="deleteModalDesc">Catatan ini akan dihapus permanen dari DompetKu.</p>
+        <form method="post" id="deleteForm">
+            {% csrf_token %}
+            <input type="hidden" name="period" value="{{ period_key }}">
+            <div class="modal-footer modal-footer-center">
+                <button type="button" class="btn btn-secondary" data-close-modal>Batal</button>
+                <button type="submit" class="btn btn-danger">Ya, Hapus</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{{ chart_payload|json_script:"dompetku-chart-data" }}
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'expanses/js/dashboard.js' %}" defer></script>
+{% endblock %}
